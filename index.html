@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1311">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PROUP">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>PROUP</title>
+<style>
+:root{color-scheme:dark;--bg:#0e1311;--card:#151c19;--ln:#2b3a34;--tx:#eef4f1;--mu:#8fa39a;--ac:#a8e6cf;--ac2:#10201a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:480px;margin:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 14px calc(90px + env(safe-area-inset-bottom,0px))}
+h1{text-align:center;font-size:26px;letter-spacing:1px;margin:4px 0 12px}h2{font-size:17px;margin:0}
+.sub{color:var(--mu);font-size:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+.tab{flex:1 0 auto;border:1px solid var(--ln);background:#1a2420;color:var(--tx);border-radius:20px;padding:7px 14px;font-size:14px}
+.tab.on{background:var(--ac);color:var(--ac2);font-weight:600}
+.card{border:1px solid var(--ln);border-radius:12px;background:var(--card);padding:12px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tag{display:inline-block;background:var(--ac);color:var(--ac2);border-radius:6px;padding:1px 7px;font-size:11px;font-weight:700;margin-top:4px}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{border:1px solid var(--ln);padding:0;text-align:center;height:36px;font-size:14px}
+th{background:#1a2420;font-weight:600;font-size:13px}
+td input{width:100%;height:36px;border:0;background:transparent;color:var(--tx);text-align:center;font:inherit;border-radius:0}
+input,select,textarea{background:#1a2420;border:1px solid var(--ln);color:var(--tx);border-radius:8px;padding:9px;font:inherit;width:100%}
+textarea{min-height:70px}label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}
+button.b{background:var(--ac);color:var(--ac2);border:0;border-radius:10px;padding:11px 14px;font-weight:700;font-size:15px;width:100%;margin-top:10px}
+button.g{background:transparent;color:var(--ac);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;font-size:13px}
+.nav{position:fixed;bottom:0;left:0;right:0;max-width:480px;margin:auto;display:flex;background:#0b100e;border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav button{flex:1;background:none;border:0;color:var(--mu);padding:12px 4px;font-size:13px}.nav button.on{color:var(--ac)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.av{width:72px;height:72px;border-radius:50%;margin:6px auto;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;background:var(--card);border:4px solid var(--ac)}
+.item{cursor:pointer}.muted{color:var(--mu);text-align:center;padding:30px 0}
+.err{color:#ff9b9b;font-size:13px;margin-top:8px;min-height:18px}
+</style></head><body>
+<h1>PROUP</h1><div id="app" class="muted">Cargando…</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SB_URL='https://uukuilqdfenqugwbzfbw.supabase.co';
+const SB_KEY='sb_publishable_R9rFqj_pPn8LDZRGn8Gulw_2FEBlCVl';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEM=['S1','S2','S3','S4','S5 Descarga'],TEC=['','Biserie','Superserie','Drop-set','Rest-pause'];
+let uid,prof,isAdmin=false,d=null,list=[],cnt={},sel=null,week=1,view='plan',modo='login';
+const hoy=()=>new Date().toLocaleDateString('en-CA');
+const fail=e=>{if(e){console.error(e);alert('No se pudo guardar: '+(e.message||e));return true}};
+
+async function init(){
+  const{data:{session}}=await sb.auth.getSession();
+  sb.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT'){uid=null;sel=null;render()}});
+  if(session){uid=session.user.id;await boot()}else render();
+}
+async function boot(){
+  const{data}=await sb.from('profiles').select('*').eq('id',uid).single();
+  prof=data;isAdmin=prof?.role==='admin';
+  if(isAdmin)await loadList();else d=await loadDoc(uid);
+  render();
+}
+async function loadList(){
+  const[{data:p},{data:a}]=await Promise.all([sb.from('profiles').select('*').eq('role','alumno').order('fav',{ascending:false}),sb.from('asistencias').select('alumno_id')]);
+  list=p||[];cnt={};(a||[]).forEach(x=>cnt[x.alumno_id]=(cnt[x.alumno_id]||0)+1);
+}
+async function loadDoc(id){
+  const q=t=>sb.from(t).select('*').eq('alumno_id',id);
+  const[{data:p},{data:r},{data:g},{data:n},{data:a},{data:m}]=await Promise.all([
+    sb.from('profiles').select('*').eq('id',id).single(),q('rutinas').single(),q('registros'),q('notas'),q('asistencias').order('fecha'),q('mensajes').order('created_at')]);
+  const reg={};(g||[]).forEach(x=>reg[x.clave]={kg:x.kg,reps:x.reps,rir:x.rir});
+  const notas={};(n||[]).forEach(x=>notas[x.clave]=x.texto);
+  return{id,perfil:p||{},fav:p?.fav,pendiente:p?.pendiente,rutina:r?.ejercicios||[],mov:r?.mov||'',aero:r?.aero||'',reg,notas,asist:(a||[]).map(x=>x.fecha),msgs:(m||[]).map(x=>({de:x.de,t:x.texto}))};
+}
+const logout=async()=>{await sb.auth.signOut()};
+const top=()=>`<div style="text-align:right"><button class="g" onclick="logout()">Salir</button></div>`;
+
+function render(){
+  app.className='';
+  if(!uid)return renderLogin();
+  if(!prof)return app.innerHTML='<div class="muted">Cargando…</div>';
+  if(isAdmin)return sel?renderDetalle():renderAdmin();
+  if(!d)return;
+  if(!d.perfil.nombre)return renderRegistro();
+  renderAlumno();
+}
+
+/* ---------- Login ---------- */
+function renderLogin(){
+  const reg=modo==='registro';
+  app.innerHTML=`<div class="card"><h2>${reg?'Crear cuenta':'Ingresar'}</h2><label>Mail</label><input id="em" type="email" autocomplete="email"><label>Contraseña</label><input id="pw" type="password" autocomplete="${reg?'new-password':'current-password'}" placeholder="mínimo 6 caracteres"><div class="err" id="er"></div><button class="b" id="go">${reg?'Registrarme':'Entrar'}</button><div style="text-align:center;margin-top:12px"><button class="g" id="sw">${reg?'Ya tengo cuenta':'Soy alumnx nuevx: crear cuenta'}</button></div></div>`;
+  $('#sw').onclick=()=>{modo=reg?'login':'registro';render()};
+  $('#go').onclick=async()=>{const email=$('#em').value.trim(),password=$('#pw').value;$('#er').textContent='';
+    const r=reg?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
+    if(r.error)return $('#er').textContent=r.error.message;
+    if(!r.data.session)return $('#er').textContent='Revisá tu mail para confirmar la cuenta.';
+    uid=r.data.session.user.id;await boot()};
+}
+
+/* ---------- Registro ---------- */
+function renderRegistro(){
+  app.innerHTML=top()+`<div class="card"><h2>Creá tu perfil</h2><div class="sub">Solo tu profe puede ver estos datos.</div>
+  <label>Nombre y apellido</label><input id="n"><label>Teléfono</label><input id="t" type="tel">
+  <label>Gimnasio al que asistís</label><input id="g"><label>Objetivo</label>
+  <select id="o"><option>Hipertrofia</option><option>Fuerza</option><option>Salud / bienestar</option><option>Bajar de peso</option><option>Rendimiento deportivo</option></select>
+  <label>Sexo (para las guías del movimiento)</label><select id="x"><option value="F">Mujer</option><option value="M">Hombre</option></select>
+  <label>Días por semana que entrenás</label><select id="dd">${[1,2,3,4,5,6].map(n=>`<option>${n}</option>`).join('')}</select>
+  <label>Lesiones u operaciones</label><textarea id="l" placeholder="(Ninguna)"></textarea>
+  <button class="b" id="ok">Guardar y empezar</button></div>`;
+  $('#ok').onclick=async()=>{const p={nombre:$('#n').value.trim(),tel:$('#t').value.trim(),gym:$('#g').value.trim(),obj:$('#o').value,sexo:$('#x').value,dias:+$('#dd').value,lesiones:$('#l').value.trim()};
+    if(!p.nombre||!p.tel||!p.gym)return alert('Completá nombre, teléfono y gimnasio');
+    if(fail((await sb.from('profiles').update(p).eq('id',uid)).error))return;
+    d=await loadDoc(uid);render()};
+}
+
+/* ---------- Planilla ---------- */
+function exTable(i,e,w,ro){
+  const ns=w===5?Math.max(1,Math.ceil(e.series/2)):e.series,tec=(e.tecSem||[]).includes(w)&&e.tec,rep=e.min==e.max?e.min:e.min+'–'+e.max;
+  let rows='';for(let s=1;s<=ns;s++){const k=`${w}-${i}-${s}`,r=d.reg[k]||{};
+    rows+=`<tr><td>${s}</td>${['kg','reps','rir'].map(f=>`<td><input inputmode="decimal" ${ro?'disabled':''} data-k="${k}" data-f="${f}" value="${esc(r[f]??'')}" placeholder="${f=='reps'?rep:f=='rir'?esc(e.rir||''):'kg'}"></td>`).join('')}</tr>`}
+  const nk=`${w}-${i}`;
+  return `<div class="card"><div class="row"><div><h2>${esc(e.n)}</h2><div class="sub">${ns} series × ${rep} reps${w===5?' · descarga':''}</div>${tec?`<span class="tag">${esc(e.tec)}</span>`:''}${e.nota?`<div class="sub">${esc(e.nota)}</div>`:''}</div>
+  <div style="text-align:right"><b>Rest ${esc(e.rest||'')}</b><div class="sub">RIR ${esc(e.rir||'-')}</div><button class="g" onclick="alert('Guía visual del movimiento: próximamente.')">ⓘ</button></div></div>
+  <table><tr><th>Serie</th><th>Peso (kg)</th><th>Reps</th><th>RIR</th></tr>${rows}</table>
+  <label>Notas</label><textarea ${ro?'disabled':''} data-n="${nk}" placeholder="Sensaciones, ajustes…">${esc(d.notas[nk]||'')}</textarea></div>`;
+}
+function planilla(ro){
+  const ex=d.rutina||[],br=t=>esc(t).replace(/\n/g,'<br>');
+  return `<div class="sub">Mesociclo de 5 semanas</div><div class="tabs">${SEM.map((s,i)=>`<button class="tab ${week==i+1?'on':''}" data-w="${i+1}">${s}</button>`).join('')}</div>`+
+  (ex.length?ex.map((e,i)=>exTable(i,e,week,ro)).join(''):'<div class="muted">Todavía no tenés rutina cargada. Tu profe la va a armar.</div>')+
+  (d.mov?`<div class="card"><h2>Movilidad</h2><div>${br(d.mov)}</div></div>`:'')+
+  (d.aero?`<div class="card"><h2>Aeróbico <span class="sub">(opcional)</span></h2><div>${br(d.aero)}</div></div>`:'')+
+  (!ro&&week===5?`<div class="card"><h2>Fin del mesociclo</h2><div class="sub">Contanos si seguís igual o cambiás tus días.</div><label>Días por semana</label><select id="nd">${[1,2,3,4,5,6].map(n=>`<option ${n==d.perfil.dias?'selected':''}>${n}</option>`).join('')}</select><label>Lesiones u operaciones nuevas</label><textarea id="nl">${esc(d.perfil.lesiones)}</textarea><button class="b" id="sol">Pedir nueva rutina</button></div>`:'');
+}
+function bind(ro){
+  app.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{week=+b.dataset.w;render()});
+  if(ro)return;
+  app.querySelectorAll('input[data-k]').forEach(el=>el.onchange=async()=>{const k=el.dataset.k;d.reg[k]={...(d.reg[k]||{}),[el.dataset.f]:el.value};const r=d.reg[k];
+    fail((await sb.from('registros').upsert({alumno_id:uid,clave:k,kg:r.kg||'',reps:r.reps||'',rir:r.rir||''})).error)});
+  app.querySelectorAll('textarea[data-n]').forEach(el=>el.onchange=async()=>{d.notas[el.dataset.n]=el.value;
+    fail((await sb.from('notas').upsert({alumno_id:uid,clave:el.dataset.n,texto:el.value})).error)});
+}
+
+/* ---------- Mensajes ---------- */
+function chat(who){return `<div class="card"><h2>Mensajes</h2>${d.msgs.map(x=>`<div style="margin:8px 0;text-align:${x.de==who?'right':'left'}"><span class="tag">${x.de=='a'?'Alumno':'Profe'}</span><div>${esc(x.t)}</div></div>`).join('')||'<div class="sub">Sin mensajes.</div>'}<textarea id="mt" placeholder="Escribí tu mensaje…"></textarea><button class="b" id="ms">Enviar</button></div>`}
+function bindChat(who,id){const b=$('#ms');if(b)b.onclick=async()=>{const t=$('#mt').value.trim();if(!t)return;
+  if(fail((await sb.from('mensajes').insert({alumno_id:id,de:who,texto:t})).error))return;d.msgs.push({de:who,t});render()}}
+
+/* ---------- Alumno ---------- */
+function renderAlumno(){
+  const n=d.asist.length;let body='';
+  if(view=='plan')body=planilla(false)+`<button class="b" id="fin">✔ Completé el día de hoy</button>`;
+  else if(view=='msg')body=chat('a');
+  else{const lvl=Math.min(n,60)/60,gold=`hsl(${150-lvl*105},${60+lvl*30}%,${70-lvl*10}%)`;
+    body=`<div class="av" style="border-color:${gold};box-shadow:0 0 ${8+lvl*24}px ${gold}">${esc(d.perfil.nombre.split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase())}</div>
+    <div class="muted" style="padding:0 0 10px">${esc(d.perfil.nombre)}<br><span class="sub">${n} entrenamientos · tu aro se vuelve dorado a medida que sumás (meta: 60)</span></div>
+    <div class="card"><h2>Mis asistencias</h2><div class="sub">${n?`Primera vez: ${esc(d.asist[0])}`:'Aún sin registros'}</div><div style="margin-top:8px">${d.asist.slice().reverse().map(a=>`<span class="tag" style="margin-right:4px">${esc(a)}</span>`).join('')}</div></div>
+    <div class="card"><h2>Mis datos</h2><div class="sub">${esc(d.perfil.gym)} · ${esc(d.perfil.obj)} · ${esc(d.perfil.dias)} días/sem</div></div>`;}
+  app.innerHTML=top()+body+`<div class="nav"><button class="${view=='plan'?'on':''}" data-v="plan">Entrenar</button><button class="${view=='msg'?'on':''}" data-v="msg">Mensajes</button><button class="${view=='perfil'?'on':''}" data-v="perfil">Perfil</button></div>`;
+  app.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+  bind(false);bindChat('a',uid);
+  const f=$('#fin');if(f)f.onclick=async()=>{if(d.asist.includes(hoy()))return alert('Hoy ya está registrado');
+    if(fail((await sb.from('asistencias').insert({alumno_id:uid,fecha:hoy()})).error))return;d.asist.push(hoy());alert('¡Registrado!');render()};
+  const s=$('#sol');if(s)s.onclick=async()=>{const p={dias:+$('#nd').value,lesiones:$('#nl').value,pendiente:true};
+    if(fail((await sb.from('profiles').update(p).eq('id',uid)).error))return;Object.assign(d.perfil,p);alert('¡Listo! Tu profe va a preparar tu nueva rutina.')};
+}
+
+/* ---------- Admin ---------- */
+function card(a){return `<div class="card item" data-id="${a.id}"><div class="row"><div><h2>${a.fav?'★ ':''}${esc(a.nombre||a.mail)}</h2><div class="sub">${esc(a.gym)} · ${esc(a.obj)} · ${esc(a.dias)} d/sem</div></div><span class="tag">${cnt[a.id]||0} ses.</span></div></div>`}
+function renderAdmin(){
+  const pend=list.filter(a=>a.pendiente);
+  app.innerHTML=top()+`<div class="g2"><div class="card" style="text-align:center"><h2>${list.length}</h2><div class="sub">Alumnxs</div></div><div class="card" style="text-align:center"><h2>${pend.length}</h2><div class="sub">Pendientes</div></div></div>
+  <h2 style="margin:6px 0 8px">Pendientes</h2>${pend.map(card).join('')||'<div class="sub" style="margin-bottom:10px">Sin pedidos de rutina.</div>'}
+  <h2 style="margin:6px 0 8px">Todos</h2>${list.map(card).join('')||'<div class="muted">Aún no hay alumnxs registrados.</div>'}`;
+  app.querySelectorAll('.item').forEach(c=>c.onclick=async()=>{week=1;d=await loadDoc(c.dataset.id);sel=c.dataset.id;render()});
+}
+async function save(t,o,msg){const r=await sb.from(t).update(o).eq(t=='profiles'?'id':'alumno_id',sel);if(fail(r.error))return false;if(msg)alert(msg);return true}
+function renderDetalle(){
+  const p=d.perfil;
+  app.innerHTML=`<button class="g" id="back">← Volver</button>
+  <div class="card" style="margin-top:10px"><div class="row"><h2>${esc(p.nombre)}</h2><button class="g" id="fv">${d.fav?'★':'☆'}</button></div><div class="sub">${esc(p.mail)} · ${esc(p.tel)}<br>${esc(p.gym)} · ${esc(p.obj)} · ${esc(p.dias)} d/sem<br>Lesiones: ${esc(p.lesiones||'ninguna')}</div>${d.pendiente?`<button class="b" id="ok">Marcar pedido como resuelto</button>`:''}</div>
+  <h2 style="margin:6px 0 8px">Armar rutina</h2>
+  ${d.rutina.map((e,i)=>`<div class="card"><div class="row"><b>${esc(e.n)}</b><button class="g" data-del="${i}">Quitar</button></div><div class="sub">${e.series}×${e.min}–${e.max} · RIR ${esc(e.rir)} · rest ${esc(e.rest)}${e.tec?` · ${esc(e.tec)} en S${(e.tecSem||[]).join(',S')}`:''}</div></div>`).join('')}
+  <div class="card"><label>Ejercicio</label><input id="en"><div class="g2"><div><label>Series</label><input id="es" type="number" value="4"></div><div><label>Descanso</label><input id="er" value="2'30''"></div><div><label>Reps desde</label><input id="e1" type="number" value="6"></div><div><label>Reps hasta</label><input id="e2" type="number" value="9"></div><div><label>RIR objetivo</label><input id="ei" value="1-2"></div><div><label>Técnica</label><select id="et">${TEC.map(t=>`<option>${t}</option>`).join('')}</select></div></div>
+  <label>Semanas con técnica (ej: 3,4)</label><input id="ew" placeholder="3,4"><label>Nota</label><input id="eno"><button class="b" id="add">Agregar a la rutina</button></div>
+  <div class="card"><h2>Rutinas favoritas</h2><div id="favs"></div><label>Guardar esta rutina como favorita</label><input id="fn" placeholder="Nombre (ej: Full body 3 días)"><button class="g" id="sf" style="margin-top:6px">Guardar favorita</button></div>
+  <div class="card"><label>Movilidad</label><textarea id="mv">${esc(d.mov)}</textarea><label>Aeróbico (opcional)</label><textarea id="ae">${esc(d.aero)}</textarea><button class="g" id="sm" style="margin-top:6px">Guardar</button></div>
+  ${chat('p')}<h2 style="margin:6px 0 8px">Progreso del alumno</h2>${planilla(true)}`;
+  $('#back').onclick=async()=>{sel=null;await loadList();render()};
+  $('#fv').onclick=async()=>{if(await save('profiles',{fav:!d.fav})){d.fav=!d.fav;render()}};
+  const ok=$('#ok');if(ok)ok.onclick=async()=>{if(await save('profiles',{pendiente:false})){d.pendiente=false;render()}};
+  const setR=async r=>{if(await save('rutinas',{ejercicios:r})){d.rutina=r;render()}};
+  $('#add').onclick=()=>{const n=$('#en').value.trim();if(!n)return alert('Poné el nombre del ejercicio');
+    setR([...d.rutina,{n,series:+$('#es').value||3,min:+$('#e1').value||8,max:+$('#e2').value||12,rest:$('#er').value,rir:$('#ei').value,tec:$('#et').value,tecSem:$('#ew').value.split(',').map(x=>+x.trim()).filter(x=>x>=1&&x<=4),nota:$('#eno').value}])};
+  app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const r=[...d.rutina];r.splice(+b.dataset.del,1);setR(r)});
+  $('#sm').onclick=async()=>{if(await save('rutinas',{mov:$('#mv').value,aero:$('#ae').value},'Guardado')){d.mov=$('#mv').value;d.aero=$('#ae').value}};
+  $('#sf').onclick=async()=>{const n=$('#fn').value.trim();if(!n||!d.rutina.length)return alert('Poné un nombre y cargá ejercicios');
+    if(!fail((await sb.from('favoritas').insert({nombre:n,ejercicios:d.rutina})).error)){alert('Favorita guardada');render()}};
+  sb.from('favoritas').select('*').then(({data})=>{const f=$('#favs');if(!f)return;
+    f.innerHTML=(data||[]).map(x=>`<button class="g" style="margin:3px" data-fav="${x.id}">${esc(x.nombre)}</button>`).join('')||'<div class="sub">Sin favoritas aún.</div>';
+    f.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>setR((data.find(z=>z.id==b.dataset.fav)).ejercicios))});
+  bind(true);bindChat('p',sel);
+}
+init();
+</script></body></html>
